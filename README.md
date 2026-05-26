@@ -61,7 +61,7 @@ pip install -e ".[dev]"
 ```bash
 # Cloner freellmapi
 git clone https://github.com/<freellmapi-repo> freellmapi
-cd freellmapi && pip install -r requirements.txt
+cd freellmapi && pip install -e .
 
 # Lancer le serveur local (exemple avec llama3)
 python server.py --model llama3 --port 11434
@@ -196,8 +196,7 @@ def mon_nouvel_outil(param: str) -> str:
     """Description visible par le LLM."""
     return f"résultat: {param}"
 
-# Ajouter à ALL_TOOLS
-ALL_TOOLS.append(mon_nouvel_outil)
+
 ```
 
 ---
