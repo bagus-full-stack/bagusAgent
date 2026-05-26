@@ -1,0 +1,72 @@
+{
+  "models": [
+    {
+      "title": "Dev Agent (local)",
+      "provider": "openai",
+      "model": "dev-agent",
+      "apiBase": "http://localhost:8000",
+      "apiKey": "local",
+      "contextLength": 32768,
+      "completionOptions": {
+        "temperature": 0.0,
+        "maxTokens": 4096,
+        "stream": true
+      },
+      "systemMessage": "Tu es un agent de développement autonome expert. Tu peux lire, modifier et créer des fichiers, lancer des tests et analyser la sécurité du code. Réponds toujours en français sauf si le code l'exige.",
+      "description": "Agent de développement autonome — LangGraph + freellmapi"
+    }
+  ],
+
+  "slashCommands": [
+    {
+      "name": "agent",
+      "description": "Lance l'agent autonome sur la sélection ou la requête",
+      "params": {
+        "standalone": true
+      }
+    },
+    {
+      "name": "fix",
+      "description": "Corrige automatiquement les erreurs (boucle auto-correction)",
+      "params": {
+        "standalone": false
+      }
+    },
+    {
+      "name": "review",
+      "description": "Revue de code + scan sécurité",
+      "params": {
+        "standalone": false
+      }
+    },
+    {
+      "name": "test",
+      "description": "Génère et lance les tests pour le code sélectionné",
+      "params": {
+        "standalone": false
+      }
+    }
+  ],
+
+  "contextProviders": [
+    { "name": "file" },
+    { "name": "code" },
+    { "name": "terminal" },
+    { "name": "problems" },
+    {
+      "name": "url",
+      "params": {}
+    }
+  ],
+
+  "embeddingsProvider": {
+    "provider": "openai",
+    "apiBase": "http://localhost:8000",
+    "apiKey": "local",
+    "model": "dev-agent"
+  },
+
+  "allowAnonymousTelemetry": false,
+
+  "docs": []
+}

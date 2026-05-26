@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dev-agent"
+version = "0.1.0"
+description = "Autonomous Dev Agent — LangGraph + LangChain + freellmapi + Continue.dev"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=0.2.0",
+    "langchain>=0.3.0",
+    "langchain-openai>=0.2.0",
+    "langchain-community>=0.3.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "httpx>=0.27.0",
+    "pydantic>=2.8.0",
+    "aiofiles>=24.1.0",
+    "pygments>=2.18.0",
+    "tree-sitter>=0.23.0",
+    "bandit>=1.8.0",
+    "semgrep>=1.90.0",
+    "rich>=13.8.0",
+    "typer>=0.13.0",
+]
+
+[project.scripts]
+dev-agent = "dev_agent.main:app"
+
+[tool.setuptools.packages.find]
+where = ["."]

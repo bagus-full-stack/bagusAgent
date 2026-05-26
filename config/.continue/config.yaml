@@ -1,0 +1,19 @@
+name: Local Config
+version: 1.0.0
+schema: v1
+
+models:
+  - name: Dev Agent (local)
+    provider: openai
+    model: dev-agent
+    apiBase: http://localhost:8000/v1
+    apiKey: local
+    roles:
+      - chat
+      - edit
+      - apply
+
+context:
+  - provider: file
+  - provider: code
+  - provider: terminal
