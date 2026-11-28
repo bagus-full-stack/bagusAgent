@@ -1,0 +1,6 @@
+# Image des commandes générées (AGENT_SANDBOX=docker): outils des gates + pytest, rien d'autre.
+# Build: docker build -f Dockerfile.sandbox -t dev-agent-sandbox .
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1
+RUN pip install --no-cache-dir pytest pytest-asyncio ruff mypy bandit
+WORKDIR /workspace

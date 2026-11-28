@@ -1,0 +1,62 @@
+# Prod: docker compose up -d   (DOMAIN et LLM_HOST dans l'environnement ou .env)
+#
+# Isolation réseau: l'agent est sur un réseau `internal` (aucune sortie Internet directe).
+# Seul `egress` (proxy à liste blanche) peut joindre LLM_HOST; l'agent l'utilise via HTTPS_PROXY,
+# mais ce proxy et les clés sont retirés de l'environnement des commandes générées -> pas de réseau, pas de secret.
+# Le conteneur agent est durci (non-root, FS en lecture seule, sans capabilities, ressources bornées).
+# FREELLMAPI_BASE_URL doit pointer vers LLM_HOST (https://...), pas vers localhost.
+# Ne pas monter docker.sock ici; pour un conteneur jetable par commande: AGENT_SANDBOX=docker (agent sur l'hôte).
+services:
+  agent:
+    build: .
+    env_file: .env
+    environment:
+      FORWARDED_ALLOW_IPS: "*"   # seul caddy atteint l'agent (port non publié)
+      HTTP_PROXY: http://egress:3128
+      HTTPS_PROXY: http://egress:3128
+      NO_PROXY: localhost,127.0.0.1
+    volumes:
+      - workspace:/workspace
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp, /home/agent]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 512
+    restart: unless-stopped
+    expose: ["8000"]
+    networks: [internal]
+    depends_on: [egress]
+  egress:
+    image: ubuntu/squid:latest
+    environment:
+      LLM_HOST: ${LLM_HOST:?définir LLM_HOST (ex. api.example.com)}
+    command:
+      - sh
+      - -c
+      - |
+        printf 'http_port 3128\nacl llm dstdomain %s\nhttp_access allow llm\nhttp_access deny all\n' "$$LLM_HOST" > /etc/squid/squid.conf
+        exec squid -N -f /etc/squid/squid.conf
+    restart: unless-stopped
+    networks: [internal, edge]
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ${DOMAIN:?définir DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [agent]
+    restart: unless-stopped
+    networks: [internal, edge]
+networks:
+  internal:
+    internal: true
+  edge: {}
+volumes:
+  workspace:
+  data:
+  caddy_data:

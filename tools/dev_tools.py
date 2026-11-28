@@ -7,16 +7,19 @@ dans un AgentExecutor ou bind_tools().
 
 from __future__ import annotations
 
-import asyncio
-import glob
 import os
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any
 
 from langchain_core.tools import tool
-import aiofiles
+
+from core.security import in_allowed_roots
+
+
+def _denied(path: str) -> str | None:
+    """Message d'erreur si `path` est hors des racines autorisées (AGENT_ALLOWED_ROOTS)."""
+    return None if in_allowed_roots(path) else f"ERREUR: chemin hors des racines autorisées — {path}"
 
 
 # ── 1. Filesystem ──────────────────────────────────────────────────────────────
@@ -27,6 +30,8 @@ def read_file(path: str) -> str:
     Lit le contenu d'un fichier texte, quel que soit son extension.
     Retourne le contenu brut. Lève une erreur si le fichier est binaire.
     """
+    if err := _denied(path):
+        return err
     p = Path(path)
     if not p.exists():
         return f"ERREUR: fichier introuvable — {path}"
@@ -42,10 +47,24 @@ def write_file(path: str, content: str) -> str:
     Écrit (ou crée) un fichier avec le contenu fourni.
     Crée les répertoires parents si nécessaire.
     """
+    if err := _denied(path):
+        return err
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(content, encoding="utf-8")
     return f"✓ Fichier écrit : {path} ({len(content)} chars)"
+
+
+@tool
+def delete_file(path: str) -> str:
+    """Supprime un fichier (jamais un dossier)."""
+    if err := _denied(path):
+        return err
+    p = Path(path)
+    if not p.is_file():
+        return f"ERREUR: fichier introuvable — {path}"
+    p.unlink()
+    return f"✓ Fichier supprimé : {path}"
 
 
 @tool
@@ -54,6 +73,8 @@ def list_files(directory: str, pattern: str = "**/*") -> str:
     Liste les fichiers d'un répertoire via un glob.
     Exclut automatiquement node_modules, .git, __pycache__, .venv.
     """
+    if err := _denied(directory):
+        return err
     excluded = {"node_modules", ".git", "__pycache__", ".venv", "dist", "build"}
     base = Path(directory)
     results = []
@@ -78,6 +99,8 @@ def ingest_project(root: str, max_file_size_kb: int = 200) -> dict[str, str]:
         ".css", ".scss", ".sh", ".bash", ".zsh", ".sql", ".env.example",
         ".dockerfile", ".tf", ".hcl", ".proto",
     }
+    if err := _denied(root):
+        return {"ERREUR": err}
     result: dict[str, str] = {}
     base = Path(root)
 
@@ -101,6 +124,27 @@ def ingest_project(root: str, max_file_size_kb: int = 200) -> dict[str, str]:
 
 # ── 2. Terminal ────────────────────────────────────────────────────────────────
 
+# Clés de l'agent + proxys d'egress: le code généré n'a ni secret ni route réseau
+_SECRETS = {
+    "FREELLMAPI_API_KEY", "AGENT_API_KEY",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy",
+}
+
+
+def sandbox_argv(command: str, cwd: str, env_extra: dict[str, str] | None = None) -> list[str]:
+    """Commande `docker run` jetable : sans réseau, sans capabilities, ressources bornées."""
+    argv = [
+        "docker", "run", "--rm", "--network", "none",
+        "--memory", os.getenv("SANDBOX_MEMORY", "1g"), "--cpus", os.getenv("SANDBOX_CPUS", "1"),
+        "--pids-limit", "256", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "-v", f"{Path(cwd).resolve()}:/workspace", "-w", "/workspace",
+    ]
+    if hasattr(os, "getuid"):  # les fichiers écrits restent à l'utilisateur de l'hôte
+        argv += ["--user", f"{os.getuid()}:{os.getgid()}"]  # type: ignore[attr-defined]
+    for k, v in (env_extra or {}).items():
+        argv += ["-e", f"{k}={v}"]
+    return [*argv, os.getenv("AGENT_SANDBOX_IMAGE", "dev-agent-sandbox"), "sh", "-c", command]
+
 @tool
 def run_command(
     command: str,
@@ -113,17 +157,31 @@ def run_command(
     Retourne exit_code, stdout et stderr.
     Timeout par défaut : 120 secondes.
     """
-    env = {**os.environ, **(env_extra or {})}
+    if err := _denied(cwd or os.getcwd()):
+        return {"exit_code": -1, "stdout": "", "stderr": err, "command": command}
+    sandboxed = os.getenv("AGENT_SANDBOX") == "docker"
+    if os.getenv("AGENT_REQUIRE_SANDBOX") == "1" and not sandboxed:
+        return {"exit_code": -1, "stdout": "", "stderr": "ERREUR: AGENT_SANDBOX=docker requis", "command": command}
+    # Les secrets de l'agent ne sont jamais transmis aux commandes (code généré = non fiable)
+    env = {**{k: v for k, v in os.environ.items() if k not in _SECRETS}, **(env_extra or {})}
     try:
-        proc = subprocess.run(
-            command,
-            shell=True,
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=env,
-        )
+        if sandboxed:
+            # shortcut: sandbox = 1 conteneur jetable par commande (sans réseau, mémoire/CPU bornés)
+            proc = subprocess.run(
+                sandbox_argv(command, cwd or os.getcwd(), env_extra),
+                capture_output=True, text=True, timeout=timeout,
+            )
+        else:
+            # shortcut: shell=True hors sandbox; seul cwd est confiné -> AGENT_SANDBOX=docker en prod
+            proc = subprocess.run(
+                command,
+                shell=True,
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
+            )
         return {
             "exit_code": proc.returncode,
             "stdout": proc.stdout[-8000:],   # tronquer pour le contexte LLM
@@ -180,6 +238,8 @@ def search_code(root: str, pattern: str, file_glob: str = "**/*") -> str:
     Retourne les lignes correspondantes avec leur fichier et numéro de ligne.
     """
     import re
+    if err := _denied(root):
+        return err
     base = Path(root)
     excluded = {".git", "node_modules", "__pycache__", ".venv"}
     matches = []

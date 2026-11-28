@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+graphify-out/
+runs.jsonl
+evals/results/
+.serena/
+.mypy_cache/
+.ruff_cache/

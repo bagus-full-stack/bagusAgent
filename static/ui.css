@@ -1,0 +1,32 @@
+:root { color-scheme: light dark; --bg: #fff; --fg: #1a1a1a; --mut: #666; --line: #ddd; --acc: #3b5bdb; --ok: #2b8a3e; --ko: #c92a2a; }
+@media (prefers-color-scheme: dark) { :root { --bg: #16181d; --fg: #e8e8e8; --mut: #9aa0a6; --line: #333; --acc: #7c93f5; --ok: #69db7c; --ko: #ff8787; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.05rem; margin: 24px 0 8px; }
+form { display: grid; gap: 12px; }
+label { display: grid; gap: 4px; font-size: .85rem; color: var(--mut); }
+input, textarea { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 8px; width: 100%; }
+input[type=number] { width: 90px; }
+.row { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: 6px; }
+.check input { width: auto; }
+button { font: inherit; background: var(--acc); color: #fff; border: 0; border-radius: 6px; padding: 8px 18px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: wait; }
+button.link { background: none; color: var(--acc); padding: 0 8px; }
+.warn { color: var(--mut); font-size: .85rem; }
+.badge { font-size: .75rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.badge.ok { color: var(--ok); } .badge.ko { color: var(--ko); }
+ol { padding-left: 20px; } li { margin: 2px 0; word-break: break-word; }
+li small { color: var(--mut); }
+pre { white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.req { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.ok { color: var(--ok); } td.ko { color: var(--ko); }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+.card details { margin: 8px 0; } .card summary { cursor: pointer; }
+.card input[type=checkbox] { width: auto; }
+pre.diff { font-size: .8rem; overflow-x: auto; white-space: pre; }
+.diff .add { color: var(--ok); } .diff .del { color: var(--ko); }
+#stats { color: var(--mut); font-size: .85rem; }

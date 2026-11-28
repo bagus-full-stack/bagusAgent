@@ -6,12 +6,12 @@ Lance avec : pytest tests/ -v
 
 from __future__ import annotations
 
-import asyncio
+import os
+
 import pytest
 
-from core.state import AgentState, SubTask, FileEdit, TestResult
 from agents.nodes import router_node
-
+from core.state import AgentState, FileEdit, SubTask
 
 # ── Tests unitaires de l'état ──────────────────────────────────────────────────
 
@@ -78,21 +78,21 @@ def test_router_next_task_when_pending():
 
 # ── Tests des outils ───────────────────────────────────────────────────────────
 
-def test_run_command_success():
+def test_run_command_success(tmp_path):
     from tools.dev_tools import run_command
-    result = run_command.invoke({"command": "echo hello", "cwd": "/tmp"})
+    result = run_command.invoke({"command": "echo hello", "cwd": str(tmp_path)})
     assert result["exit_code"] == 0
     assert "hello" in result["stdout"]
 
 
-def test_run_command_failure():
+def test_run_command_failure(tmp_path):
     from tools.dev_tools import run_command
-    result = run_command.invoke({"command": "exit 42", "cwd": "/tmp"})
+    result = run_command.invoke({"command": "exit 42", "cwd": str(tmp_path)})
     assert result["exit_code"] == 42
 
 
 def test_write_and_read_file(tmp_path):
-    from tools.dev_tools import write_file, read_file
+    from tools.dev_tools import read_file, write_file
     target = str(tmp_path / "test_output.py")
     write_file.invoke({"path": target, "content": "print('hello')"})
     content = read_file.invoke({"path": target})
@@ -131,19 +131,9 @@ def test_ingest_project(tmp_path):
 # ── Test d'intégration (smoke test) ───────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_planner_node_smoke(tmp_path):
-    """Smoke test du nœud Planner — vérifie qu'il retourne un plan valide."""
-    # Ce test nécessite freellmapi en cours d'exécution.
-    # Skippé si le serveur n'est pas disponible.
-    import httpx
-    try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.get("http://localhost:11434/v1/models", timeout=2)
-            if resp.status_code != 200:
-                pytest.skip("freellmapi non disponible")
-    except Exception:
-        pytest.skip("freellmapi non disponible")
-
+@pytest.mark.skipif(os.getenv("FREELLMAPI_LIVE") != "1", reason="FREELLMAPI_LIVE=1 requis (vrai LLM)")
+async def test_planner_node_live(tmp_path):
+    """Planner contre un vrai backend LLM (valide sortie structurée / tool-calling)."""
     from agents.nodes import planner_node
     (tmp_path / "main.py").write_text("def add(a, b): return a + b\n")
 
@@ -152,5 +142,5 @@ async def test_planner_node_smoke(tmp_path):
         workspace_root=str(tmp_path),
     )
     result = await planner_node(state)
-    assert "tasks" in result
+    assert "Erreur plan" not in result["project_summary"]
     assert len(result["tasks"]) > 0

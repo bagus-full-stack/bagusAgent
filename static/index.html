@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dev Agent</title>
+  <link rel="stylesheet" href="/static/ui.css">
+</head>
+<body>
+  <main>
+    <h1>Dev Agent</h1>
+
+    <form id="form">
+      <label>Clé API <input id="key" type="password" autocomplete="off" required></label>
+      <label>Projet (chemin absolu) <input id="workspace" type="text" placeholder="C:\Users\moi\Projets\shop" required></label>
+      <label>Demande <textarea id="request" rows="5" maxlength="20000" required></textarea></label>
+      <div class="row">
+        <label>Retries max <input id="retries" type="number" min="0" max="5" value="3"></label>
+        <label class="check"><input id="parallel" type="checkbox"> Mode parallèle</label>
+        <button id="go" type="submit">Lancer</button>
+      </div>
+    </form>
+
+    <p class="warn">L'agent travaille sur une copie du projet. Tu relis le diff puis tu appliques ou rejettes.</p>
+
+    <section id="run" hidden>
+      <h2>Run <span id="run-id"></span> <span id="run-state" class="badge"></span></h2>
+      <ol id="steps"></ol>
+      <pre id="summary" hidden></pre>
+    </section>
+
+    <section>
+      <h2>Changements à valider <button id="refresh-changes" type="button" class="link">Actualiser</button></h2>
+      <p class="warn">Rien n'est écrit dans ton projet tant que tu n'as pas cliqué sur « Appliquer ».</p>
+      <div id="changes"></div>
+    </section>
+
+    <section>
+      <h2>Derniers runs <button id="refresh" type="button" class="link">Actualiser</button></h2>
+      <table>
+        <thead><tr><th>Date</th><th>Statut</th><th>Retries</th><th>Durée</th><th>Causes</th><th>Demande</th></tr></thead>
+        <tbody id="runs"></tbody>
+      </table>
+      <p id="stats"></p>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

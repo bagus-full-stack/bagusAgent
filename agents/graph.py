@@ -18,26 +18,27 @@ Topologie :
 
 from __future__ import annotations
 
-from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
-from core.state import AgentState
 from agents.nodes import (
-    intent_router_node,
     chat_node,
-    planner_node,
     coder_node,
     executor_node,
+    finalize_node,
+    intent_router_node,
+    next_task_node,
+    planner_node,
+    retry_node,
     reviewer_node,
     router_node,
-    retry_node,
-    next_task_node,
-    finalize_node,
     subagent_dispatcher_node,
 )
+from core.state import AgentState
 
 
-def build_graph(use_parallel: bool = False) -> StateGraph:
+def build_graph(use_parallel: bool = False) -> CompiledStateGraph:
     """
     Construit et compile le graphe LangGraph.
 
@@ -80,14 +81,24 @@ def build_graph(use_parallel: bool = False) -> StateGraph:
     # ── Flux code ──────────────────────────────────────────────────────────────
     builder.add_edge("planner",   "next_task")
 
+    # Un échec déterministe (coder, gates, tests) saute le LLM et va droit au retry/finalize
+    def after(ok_target: str):
+        return lambda s: ok_target if not s.last_error else router_node(s)
+
+    def guarded(src: str, ok_target: str) -> None:
+        builder.add_conditional_edges(
+            src, after(ok_target),
+            {ok_target: ok_target, "retry": "retry", "finalize": "finalize"},
+        )
+
     if use_parallel:
         builder.add_edge("next_task",  "subagent_dispatcher")
-        builder.add_edge("subagent_dispatcher", "executor")
+        guarded("subagent_dispatcher", "executor")
     else:
         builder.add_edge("next_task",  "coder")
-        builder.add_edge("coder",      "executor")
+        guarded("coder", "executor")
 
-    builder.add_edge("executor",  "reviewer")
+    guarded("executor", "reviewer")
     builder.add_edge("retry",     "coder")     # boucle d'auto-correction
     builder.add_edge("finalize",  END)
 

@@ -1,0 +1,7 @@
+# HTTPS automatique (Let's Encrypt) pour $DOMAIN; flush_interval -1 = SSE sans buffering
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy agent:8000 {
+		flush_interval -1
+	}
+}

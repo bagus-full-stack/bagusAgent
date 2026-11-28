@@ -8,10 +8,11 @@ et produit un nouvel objet à chaque transition.
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Any, Literal
-from pydantic import BaseModel, Field
-from pathlib import Path
 import os
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field
 
 
 def detect_workspace_root(start_path: str | None = None) -> str:
@@ -45,6 +46,7 @@ class SubTask(BaseModel):
     description: str
     files_affected: list[str] = Field(default_factory=list)
     language: str = "unknown"
+    acceptance: list[str] = Field(default_factory=list)   # critères vérifiables par des tests
     status: TaskStatus = "pending"
     result: str | None = None
     error: str | None = None
@@ -54,8 +56,49 @@ class FileEdit(BaseModel):
     """Représente une modification de fichier proposée par le Coder."""
     path: str
     original: str | None = None   # None = nouveau fichier
-    modified: str
+    modified: str | None = None   # None = fichier supprimé
     language: str = "unknown"
+    task_id: str | None = None
+
+
+# ── Schémas de sortie structurée des LLM ───────────────────────────────────────
+
+class Block(BaseModel):
+    search: str    # extrait exact présent UNE seule fois dans le fichier
+    replace: str
+
+
+class EditOp(BaseModel):
+    path: str
+    language: str = "unknown"
+    content: str | None = None                            # fichier complet (nouveau fichier)
+    blocks: list[Block] = Field(default_factory=list)     # remplacements (fichier existant)
+    delete: bool = False                                  # supprime le fichier existant
+    rename_to: str | None = None                          # déplace le fichier existant vers ce chemin
+
+
+class CoderOutput(BaseModel):
+    edits: list[EditOp]
+    explanation: str = ""
+
+
+class PlannedTask(BaseModel):
+    id: str
+    description: str
+    files_affected: list[str] = Field(default_factory=list)
+    language: str = "unknown"
+    acceptance: list[str] = Field(default_factory=list)
+
+
+class PlanOutput(BaseModel):
+    project_summary: str = ""
+    tasks: list[PlannedTask]
+
+
+class ReviewOutput(BaseModel):
+    passed: bool
+    feedback: str = ""
+    critical_issues: list[str] = Field(default_factory=list)
 
 
 class TestResult(BaseModel):
@@ -101,6 +144,8 @@ class AgentState(BaseModel):
     # ── Contexte projet (ingéré par le Planner) ──
     project_files: dict[str, str] = Field(default_factory=dict)   # path → contenu
     project_summary: str = ""         # Résumé synthétique du projet
+    repo_map: str = ""                # Signatures et imports du projet
+    conventions: str = ""             # Extraits README / pyproject
 
     # ── Plan d'exécution ──
     tasks: list[SubTask] = Field(default_factory=list)
@@ -112,6 +157,7 @@ class AgentState(BaseModel):
     # ── Résultats d'exécution ──
     test_results: Annotated[list[TestResult], operator.add] = Field(default_factory=list)
     terminal_output: str = ""
+    gate_report: str = ""             # Sortie brute syntaxe / ruff / mypy / bandit
 
     # ── Revue qualité ──
     security_findings: Annotated[list[SecurityFinding], operator.add] = Field(default_factory=list)
